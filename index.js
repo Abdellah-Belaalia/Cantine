@@ -182,7 +182,7 @@ function afficherGardeManger() {
     html += '<div class="recipe-meta">' + texteSecurise(recette.categorie) + ' - ' + prixTexte(recette.prix) + '</div>';
     html += '<div class="assigned-note">' + emplacementTexte + '</div><div class="recipe-actions">';
     if (affectation) {
-      html += '<button class="small-button" type="button" disabled>Modifier</button>';
+      html += '<button class="small-button" type="button" data-action="edit-reserved" data-id="' + recette.id + '">Modifier</button>';
     } else {
       html += '<button class="small-button" type="button" data-action="edit" data-id="' + recette.id + '">Modifier</button>';
     }
@@ -449,6 +449,7 @@ document.addEventListener("click", function (evenement) {
     evenement.stopPropagation();
     if (bouton.dataset.action === "close-modal") fermerFenetre();
     if (bouton.dataset.action === "delete") supprimerRecette(Number(bouton.dataset.id));
+    if (bouton.dataset.action === "edit-reserved") montrerToast("Cette recette est deja reservee dans le planning. Retirez-la du jour avant de la modifier.", true);
     if (bouton.dataset.action === "edit") ouvrirFenetre(trouverRecette(Number(bouton.dataset.id)));
     return;
   }
