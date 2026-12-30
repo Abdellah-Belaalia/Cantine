@@ -181,11 +181,7 @@ function afficherGardeManger() {
     html += '<span class="quality">' + texteSecurise(recette.qualite) + '</span></div>';
     html += '<div class="recipe-meta">' + texteSecurise(recette.categorie) + ' - ' + prixTexte(recette.prix) + '</div>';
     html += '<div class="assigned-note">' + emplacementTexte + '</div><div class="recipe-actions">';
-    if (affectation) {
-      html += '<button class="small-button" type="button" data-action="edit" data-id="' + recette.id + '">Modifier</button>';
-    } else {
-      html += '<button class="small-button" type="button" data-action="edit" data-id="' + recette.id + '">Modifier</button>';
-    }
+    html += '<button class="small-button" type="button" data-action="edit" data-id="' + recette.id + '">Modifier</button>';
     html += '<button class="small-button danger" type="button" data-action="delete" data-id="' + recette.id + '">Supprimer</button>';
     html += '</div></article>';
   }
