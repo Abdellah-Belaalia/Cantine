@@ -1,388 +1,525 @@
-const popup = document.getElementById("pop-up");
-const formStop = document.getElementById("form-stop");
-const btnAnnuler = document.getElementById("annule");
-const btnValide = document.getElementById("btn-ajout");
-const btnValid = document.getElementById("btn-valide");
+"use strict";
 
-//==========une seul fois "button X"=============================//
-document.getElementById("btn-close").addEventListener("click", function () {
-  popup.classList.add("invisible");
-});
-//===========================================================//
+// Les donnees de l'application sont gardees ici puis sauvegardees dans le navigateur.
+const jours = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi"];
+const emplacements = [
+  { cle: "entree", nom: "Entrée", categorie: "Entrée" },
+  { cle: "plat", nom: "Plat principal", categorie: "Plat principal" },
+  { cle: "dessert", nom: "Dessert", categorie: "Dessert" }
+];
+let recettes = [];
+let menu = [];
+let modeSombre = false;
+let recetteGlissee = null;
+const cleSauvegarde = "youcode-cantine-v2";
 
-//============button ajouter et annuler==================//
-btnAnnuler.addEventListener("click", function () {
-  popup.classList.add("invisible");
-});
-document.getElementById("btn-ajout").addEventListener("click", function () {
-  popup.classList.remove("invisible");
-});
-//======================================================//
+const planning = document.getElementById("week-planner");
+const gardeManger = document.getElementById("pantry-list");
+const fenetre = document.getElementById("modal");
+const formulaire = document.getElementById("recipe-form");
 
-//=======click dans le div de h3 ne ferme pas la page ===========//
-formStop.addEventListener("click", function (e) {
-  e.stopPropagation();
-});
-//===============================================================//
-
-//==============click à côté ferme la fenetre====================
-popup.addEventListener("click", function () {
-  popup.classList.add("invisible");
-});
-//=================================================================
-
-//===========après clicker valider la fenetre fermera==========//
-formStop.addEventListener("submit", function (e) {
-  e.preventDefault();
-  popup.classList.add("invisible");
-});
-//=============================================================//
-
-//==================function ajouter===========================//
-let inptArray = [];
-let nextId = 1;
-let recetteId = null;
-let carteModifier = null;
-formStop.addEventListener("submit", function (e) {
-  e.preventDefault();
-  let pltNom = document.getElementById("ptext").value;
-  let categorie = document.getElementById("categorie").value;
-  let badge = document.getElementById("badge").value;
-  let price = document.getElementById("price").value;
-
-  if (recetteId !== null) {
-    for (let i = 0; i < inptArray.length; i++) {
-      if (inptArray[i].id === recetteId) {
-        inptArray[i].nomPlat = pltNom;
-        inptArray[i].categorieEl = categorie;
-        inptArray[i].badgeQual = badge;
-        inptArray[i].prixPlat = price;
-
-        saverecipe();
-
-        let platModifier = inptArray[i];
-
-        carteModifier.remove();
-
-        afficheCarte(platModifier);
-
-        break;
-      }
-    }
-
-    recetteId = null;
-    carteModifier = null;
-  } else {
-    let platInfo = {
-      id: nextId++,
-      nomPlat: pltNom,
-      categorieEl: categorie,
-      badgeQual: badge,
-      prixPlat: price,
-    };
-    inptArray.push(platInfo);
-    saverecipe();
-    afficheCarte(platInfo);
-    choisisRecette();
+// Cree une ligne de menu vide pour chaque jour.
+function creerMenuVide() {
+  const nouveauMenu = [];
+  for (let jour = 0; jour < jours.length; jour++) {
+    nouveauMenu.push({ entree: null, plat: null, dessert: null });
   }
-
-  document.getElementById("ptext").value = "";
-  document.getElementById("categorie").value = "";
-  document.getElementById("badge").value = "";
-  document.getElementById("price").value = "";
-});
-//=================================================================//
-
-//===============function Afficher=================================//µ
-const categories = {
-  Entrée: document.getElementById("entree-carte"),
-  "Plat principal": document.getElementById("platPrincip-carte"),
-  Dessert: document.getElementById("dessert-carte"),
-};
-function afficheCarte(platInfo) {
-  const container = categories[platInfo.categorieEl];
-  const card = document.createElement("div");
-  card.dataset.id = platInfo.id;
-  card.className =
-    "text-2xl rounded-2xl flex flex-col p-2 m-2 w-60 bg-[#F8FAFC] font-bold text-[#333333] ";
-  card.innerHTML = `<img
-                  src="assets/images/imagenotfound.png"
-                  alt=""
-                  class="rounded-2xl w-4/5 p-2 mx-auto h-42 "
-                /><div class="p-2 items-start ">
-                  <h4>${platInfo.nomPlat}</h4>
-                  <span>Prix</span>
-                  <span>${platInfo.prixPlat}</span>
-                  <p>${platInfo.badgeQual}</p>
-                </div>
-                <div class="flex justify-between items-center p-2">
-                  <button
-                    type="button" id="modifier"
-                    class="border rounded bg-[#277A3E] p-3 text-lg align-middle text-white"
-                  >
-                    Modifier
-                  </button>
-                  <button
-                    type="button" id="supprimer"
-                    class="border rounded bg-[#C92A2A] p-3 text-lg text-white align-middle"
-                  >
-                    Supprimer
-                  </button>
-                </div>`;
-  container.appendChild(card);
+  return nouveauMenu;
 }
-//=======================================================================//
 
-//=====================function Supprimer=================================//
-document.addEventListener("click", function (e) {
-  if (e.target.id === "supprimer") {
-    let card = e.target.parentElement.parentElement;
-    let id = Number(card.dataset.id);
+function chargerDonnees() {
+  menu = creerMenuVide();
+  let donnees = localStorage.getItem(cleSauvegarde);
+  const ancienneReserve = localStorage.getItem("recettes");
+  if (!donnees && ancienneReserve) donnees = JSON.stringify({ recettes: JSON.parse(ancienneReserve) });
+  if (!donnees) return;
 
-    const confirmation = confirm("Voulez-vous vraiment supprimer cette recette");
-
-    if(confirmation === false){
-      return;
+  try {
+    const sauvegarde = JSON.parse(donnees);
+    const recettesSauvegardees = sauvegarde.recettes || sauvegarde.recipes || [];
+    for (let index = 0; index < recettesSauvegardees.length; index++) {
+      const ancienne = recettesSauvegardees[index];
+      recettes.push({
+        id: Number(ancienne.id),
+        nom: ancienne.nom || ancienne.name || ancienne.nomPlat,
+        categorie: ancienne.categorie || ancienne.category || ancienne.categorieEl,
+        prix: Number(ancienne.prix || ancienne.price || ancienne.prixPlat),
+        qualite: ancienne.qualite || ancienne.quality || ancienne.badgeQual
+      });
     }
 
-    for (let i = 0; i < inptArray.length; i++) {
-      if (inptArray[i].id === id) {
-        inptArray.splice(i, 1);
-        saverecipe();
-        break;
-      }
-    }
-    card.remove();
-
-    const repasCards = document.querySelectorAll(".repas-cartes");
-    for (let i = 0; i < repasCards.length; i++) {
-      const selects = repasCards[i].querySelectorAll("select");
-
-      for (let j = 0; j < selects.length; j++) {
-        const select = selects[j];
-
-        if (select.value === String(id)) {
-          select.value = "";
-          select.dataset.ancienValeur = "";
-        }
-        for (let k = select.options.length - 1; k >= 0; k--) {
-          if (select.options[k].value === String(id)) {
-            select.remove(k);
-          }
+    if (sauvegarde.menu) {
+      for (let jour = 0; jour < jours.length; jour++) {
+        if (Array.isArray(sauvegarde.menu)) {
+          if (sauvegarde.menu[jour]) menu[jour] = sauvegarde.menu[jour];
+        } else if (sauvegarde.menu[jour]) {
+          menu[jour] = sauvegarde.menu[jour];
         }
       }
-      calculTotal(repasCards[i]);
     }
-    mettreAjourMeal();
-  }
-});
-//==========================================================================//
-//========================function modifier=================================//
-document.addEventListener("click", function (e) {
-  if (e.target.id === "modifier") {
-    carteModifier = e.target.parentElement.parentElement;
-    let id = Number(carteModifier.dataset.id);
-    for (let i = 0; i < inptArray.length; i++) {
-      if (inptArray[i].id === id) {
-        let plat = inptArray[i];
-
-        recetteId = id;
-
-        document.getElementById("ptext").value = plat.nomPlat;
-        document.getElementById("categorie").value = plat.categorieEl;
-        document.getElementById("badge").value = plat.badgeQual;
-        document.getElementById("price").value = plat.prixPlat;
-
-        saverecipe();
-
-        popup.classList.remove("invisible");
-
-        break;
-      }
-    }
-  }
-});
-//======================================================================//
-//======================function choisir==============================//
-function choisisRecette() {
-  const repasCards = document.querySelectorAll(".repas-cartes");
-
-  for (let i = 0; i < repasCards.length; i++) {
-    const repasCard = repasCards[i];
-
-    const entree = repasCard.querySelector(".entree");
-    const platPrincipale = repasCard.querySelector(".plat-principale");
-    const dessert = repasCard.querySelector(".dessert");
-
-    entree.innerHTML = "";
-    platPrincipale.innerHTML = "";
-    dessert.innerHTML = "";
-
-    const optionEntree = document.createElement("option");
-    optionEntree.value = "";
-    optionEntree.textContent = "Choisir une entrée";
-    entree.appendChild(optionEntree);
-
-    const optionPlat = document.createElement("option");
-    optionPlat.value = "";
-    optionPlat.textContent = "Choisir un plat principale";
-    platPrincipale.appendChild(optionPlat);
-
-    const optionDessert = document.createElement("option");
-    optionDessert.value = "";
-    optionDessert.textContent = "Choisir un dessert";
-    dessert.appendChild(optionDessert);
-
-    for (let j = 0; j < inptArray.length; j++) {
-      const plat = inptArray[j];
-
-      const option = document.createElement("option");
-      option.value = plat.id;
-      option.textContent = plat.nomPlat;
-
-      if (plat.categorieEl === "Entrée") {
-        entree.appendChild(option);
-      } else if (plat.categorieEl === "Plat principal") {
-        platPrincipale.appendChild(option);
-      } else if (plat.categorieEl === "Dessert") {
-        dessert.appendChild(option);
-      }
-    }
-
-    repasCard.querySelector("h4").textContent = `Repas N° ${i + 1}`;
+    modeSombre = sauvegarde.modeSombre === true || sauvegarde.dark === true;
+  } catch (erreur) {
+    recettes = [];
+    menu = creerMenuVide();
+    modeSombre = false;
   }
 }
-//================================================================//
-//===================function calcutorTpatal======================//
-function calculTotal(repasCard) {
+function sauvegarderDonnees() {
+  localStorage.setItem(cleSauvegarde, JSON.stringify({
+    recettes: recettes,
+    menu: menu,
+    modeSombre: modeSombre
+  }));
+}
+
+function trouverRecette(id) {
+  for (let index = 0; index < recettes.length; index++) {
+    if (recettes[index].id === Number(id)) return recettes[index];
+  }
+  return null;
+}
+
+function trouverAffectation(id) {
+  for (let jour = 0; jour < menu.length; jour++) {
+    for (let index = 0; index < emplacements.length; index++) {
+      const cle = emplacements[index].cle;
+      if (Number(menu[jour][cle]) === Number(id)) {
+        return { jour: jour, emplacement: emplacements[index] };
+      }
+    }
+  }
+  return null;
+}
+
+function prixDuJour(jour) {
   let total = 0;
-
-  let entreeId = repasCard.querySelector(".entree").value;
-  let platId = repasCard.querySelector(".plat-principale").value;
-  let dessertId = repasCard.querySelector(".dessert").value;
-
-  for (let i = 0; i < inptArray.length; i++) {
-    if (
-      inptArray[i].id === Number(entreeId) ||
-      inptArray[i].id === Number(platId) ||
-      inptArray[i].id === Number(dessertId)
-    ) {
-      total += Number(inptArray[i].prixPlat);
-    }
+  for (let index = 0; index < emplacements.length; index++) {
+    const recette = trouverRecette(menu[jour][emplacements[index].cle]);
+    if (recette) total += Number(recette.prix);
   }
-  repasCard.querySelector(".repas-total").textContent = total + "/50 DH";
-
   return total;
 }
-//=================================================================//
-//======================verifier le total =========================//
-function verifierBudget(repasCard, select) {
-  let ancienValeur = select.dataset.ancienValeur || "";
 
-  let total = calculTotal(repasCard);
+function prixTexte(prix) {
+  return Number(prix).toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " DH";
+}
 
-  if (total > 50) {
-    alert("Budget de journée est dépasser !!");
-    select.value = ancienValeur;
-    calculTotal(repasCard);
-  } else {
-    select.dataset.ancienValeur = select.value;
+// Echappe le texte saisi par l'utilisateur avant de l'ajouter au HTML.
+function texteSecurise(texte) {
+  return String(texte)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/\"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function optionsRecettes(jour, emplacement, recetteChoisie) {
+  let html = '<option value="">En réserve</option>';
+
+  for (let index = 0; index < recettes.length; index++) {
+    const recette = recettes[index];
+    const affectation = trouverAffectation(recette.id);
+    const dejaAffecteeAilleurs = affectation &&
+      (affectation.jour !== jour || affectation.emplacement.cle !== emplacement.cle);
+
+    if (recette.categorie !== emplacement.categorie || dejaAffecteeAilleurs) continue;
+
+    const selectionnee = Number(recetteChoisie) === Number(recette.id) ? " selected" : "";
+    html += '<option value="' + recette.id + '"' + selectionnee + '>';
+    html += texteSecurise(recette.nom) + " - " + prixTexte(recette.prix) + "</option>";
+  }
+  return html;
+}
+
+function afficherPlanning() {
+  let html = "";
+  for (let jour = 0; jour < jours.length; jour++) {
+    const complet = menu[jour].entree && menu[jour].plat && menu[jour].dessert;
+    html += '<article class="day-card" data-day="' + jour + '">';
+    html += '<div class="day-header"><h3>' + jours[jour] + '</h3>';
+    html += '<span class="day-ready">' + (complet ? "Pr\u00eat" : "\u00c0 compléter") + '</span></div>';
+
+    for (let index = 0; index < emplacements.length; index++) {
+      const emplacement = emplacements[index];
+      const idSelect = "meal-" + jour + "-" + emplacement.cle;
+      html += '<div class="meal-slot"><label for="' + idSelect + '">' + emplacement.nom + '</label>';
+      html += '<select id="' + idSelect + '" data-day="' + jour + '" data-slot="' + emplacement.cle + '"';
+      html += ' aria-label="' + emplacement.nom + ' du ' + jours[jour] + '">';
+      html += optionsRecettes(jour, emplacement, menu[jour][emplacement.cle]);
+      html += '</select></div>';
+    }
+
+    const total = prixDuJour(jour);
+    html += '<div class="day-total"><span>Total jour</span><strong>';
+    html += prixTexte(total) + ' / 50 DH</strong></div></article>';
+  }
+  planning.innerHTML = html;
+}
+
+function afficherGardeManger() {
+  const recherche = document.getElementById("search").value.toLowerCase().trim();
+  const categorieChoisie = document.getElementById("category-filter").value;
+  let html = "";
+  let nombreAffiche = 0;
+
+  for (let index = 0; index < recettes.length; index++) {
+    const recette = recettes[index];
+    const correspondAuNom = recette.nom.toLowerCase().includes(recherche);
+    const correspondACategorie = categorieChoisie === "all" || recette.categorie === categorieChoisie;
+    if (!correspondAuNom || !correspondACategorie) continue;
+
+    nombreAffiche++;
+    const affectation = trouverAffectation(recette.id);
+    const classe = affectation ? " assigned" : "";
+    let emplacementTexte = "Disponible - glisser vers un créneau";
+    if (affectation) emplacementTexte = "AssignÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â© : " + jours[affectation.jour] + " - " + affectation.emplacement.nom;
+
+    html += '<article class="recipe-card' + classe + '" data-recipe-id="' + recette.id + '"';
+    html += ' draggable="' + (!affectation) + '" tabindex="0">';
+    html += '<div class="recipe-top"><h3>' + texteSecurise(recette.nom) + '</h3>';
+    html += '<span class="quality">' + texteSecurise(recette.qualite) + '</span></div>';
+    html += '<div class="recipe-meta">' + texteSecurise(recette.categorie) + ' - ' + prixTexte(recette.prix) + '</div>';
+    html += '<div class="assigned-note">' + emplacementTexte + '</div><div class="recipe-actions">';
+    if (affectation) {
+      html += '<button class="small-button" type="button" disabled>Modifier</button>';
+    } else {
+      html += '<button class="small-button" type="button" data-action="edit" data-id="' + recette.id + '">Modifier</button>';
+    }
+    html += '<button class="small-button danger" type="button" data-action="delete" data-id="' + recette.id + '">Supprimer</button>';
+    html += '</div></article>';
+  }
+
+  if (nombreAffiche === 0) {
+    if (recettes.length === 0) html = '<div class="empty-state">Votre garde-manger est vide. Ajoutez une recette.</div>';
+    else html = '<div class="empty-state">Aucune recette ne correspond ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â  la recherche.</div>';
+  }
+  gardeManger.innerHTML = html;
+}
+
+function afficherTableau() {
+  let html = '<table class="menu-table"><thead><tr><th>Jour</th>';
+  for (let index = 0; index < emplacements.length; index++) {
+    html += '<th>' + emplacements[index].nom + '</th>';
+  }
+  html += '<th>Total</th></tr></thead><tbody>';
+
+  for (let jour = 0; jour < jours.length; jour++) {
+    html += '<tr><th>' + jours[jour] + '</th>';
+    for (let index = 0; index < emplacements.length; index++) {
+      const recette = trouverRecette(menu[jour][emplacements[index].cle]);
+      html += '<td>' + (recette ? texteSecurise(recette.nom) : "-") + '</td>';
+    }
+    html += '<td><strong>' + prixTexte(prixDuJour(jour)) + '</strong></td></tr>';
+  }
+  document.getElementById("table-wrap").innerHTML = html + '</tbody></table>';
+}
+
+function afficherStatistiques() {
+  let joursComplets = 0;
+  let coutSemaine = 0;
+  let vegetarienDansMenu = false;
+  let platsEnReserve = 0;
+
+  for (let jour = 0; jour < jours.length; jour++) {
+    if (menu[jour].entree && menu[jour].plat && menu[jour].dessert) joursComplets++;
+    coutSemaine += prixDuJour(jour);
+  }
+  for (let index = 0; index < recettes.length; index++) {
+    const affectation = trouverAffectation(recettes[index].id);
+    if (!affectation) platsEnReserve++;
+    if (recettes[index].qualite === "Végétarien" && affectation) vegetarienDansMenu = true;
+  }
+
+  document.getElementById("days-ready").textContent = joursComplets + "/5";
+  document.getElementById("recipe-count").textContent = platsEnReserve;
+  document.getElementById("pantry-count").textContent = recettes.length;
+  document.getElementById("week-cost").textContent = prixTexte(coutSemaine);
+  document.getElementById("today-cost").textContent = prixTexte(prixDuJour(0));
+  document.getElementById("balance-status").textContent = vegetarienDansMenu ? "Objectif atteint" : "À compléter";
+}
+
+function afficherTout() {
+  document.body.classList.toggle("dark", modeSombre);
+  afficherPlanning();
+  afficherGardeManger();
+  afficherTableau();
+  afficherStatistiques();
+  document.getElementById("theme-toggle").textContent = modeSombre ? "Mode clair" : "Mode sombre";
+}
+
+function montrerToast(message, erreur) {
+  const conteneur = document.getElementById("toasts");
+  const toast = document.createElement("div");
+  toast.className = erreur ? "toast error" : "toast";
+  const texte = document.createElement("span");
+  texte.textContent = message;
+  const boutonFermer = document.createElement("button");
+  boutonFermer.type = "button";
+  boutonFermer.textContent = "x";
+  boutonFermer.setAttribute("aria-label", "Fermer le message");
+  boutonFermer.addEventListener("click", function () { toast.remove(); });
+  toast.appendChild(texte);
+  toast.appendChild(boutonFermer);
+  conteneur.appendChild(toast);
+  setTimeout(function () { toast.remove(); }, 5000);
+}
+
+function viderErreurs() {
+  const champs = ["name", "category", "price", "quality"];
+  for (let index = 0; index < champs.length; index++) {
+    const champ = champs[index];
+    let input = document.getElementById("recipe-" + champ);
+    if (champ === "name") input = document.getElementById("recipe-name");
+    input.removeAttribute("aria-invalid");
+    document.getElementById(champ + "-error").textContent = "";
   }
 }
-//=================================================================//
-//========================               ==========================//
-const repasCards = document.querySelectorAll(".repas-cartes");
 
-for (let i = 0; i < repasCards.length; i++) {
-  const repasCard = repasCards[i];
-  const selects = repasCard.querySelectorAll("select");
+function validerFormulaire() {
+  const nom = document.getElementById("recipe-name").value.trim();
+  const categorie = document.getElementById("recipe-category").value;
+  const prix = Number(document.getElementById("recipe-price").value);
+  const prixSaisi = document.getElementById("recipe-price").value !== "";
+  const qualite = document.getElementById("recipe-quality").value;
+  const nomValide = /^.{3,30}$/.test(nom);
+  const categorieValide = categorie !== "";
+  const prixValide = prixSaisi && prix > 0;
+  const qualiteValide = qualite !== "";
+  const valide = nomValide && categorieValide && prixValide && qualiteValide;
 
-  for (let j = 0; j < selects.length; j++) {
-    selects[j].addEventListener("change", function () {
-      verifierBudget(repasCard, selects[j]);
-    });
-  }
-  calculTotal(repasCard);
+  viderErreurs();
+  if (!nomValide) afficherErreur("name", "recipe-name", "Saisissez un nom de 3 ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â  30 caractÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¨res.");
+  if (!categorieValide) afficherErreur("category", "recipe-category", "Choisissez une catÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â©gorie.");
+  if (!prixValide) afficherErreur("price", "recipe-price", "Saisissez un prix supÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â©rieur ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â  0 DH.");
+  if (!qualiteValide) afficherErreur("quality", "recipe-quality", "Choisissez un badge.");
+  document.getElementById("save-recipe").disabled = !valide;
+  return valide;
 }
-//========================mettre a jour =============================//
-function mettreAjourMeal() {
-  const repasCards = document.querySelectorAll(".repas-cartes");
 
-  for (let i = 0; i < repasCards.length; i++) {
-    const selects = repasCards[i].querySelectorAll("select");
+function afficherErreur(nomChamp, idInput, message) {
+  document.getElementById(idInput).setAttribute("aria-invalid", "true");
+  document.getElementById(nomChamp + "-error").textContent = message;
+}
 
-    for (let j = 0; j < selects.length; j++) {
-      const select = selects[j];
+function ouvrirFenetre(recette) {
+  formulaire.reset();
+  viderErreurs();
+  document.getElementById("recipe-id").value = recette ? recette.id : "";
+  if (recette) {
+    document.getElementById("recipe-name").value = recette.nom;
+    document.getElementById("recipe-category").value = recette.categorie;
+    document.getElementById("recipe-price").value = recette.prix;
+    document.getElementById("recipe-quality").value = recette.qualite;
+  }
+  document.getElementById("modal-title").textContent = recette ? "Modifier une recette" : "Ajouter une recette";
+  fenetre.hidden = false;
+  validerFormulaire();
+  document.getElementById("recipe-name").focus();
+}
 
-      for (let k = 0; k < select.options.length; k++) {
-        const option = select.options[k];
+function fermerFenetre() {
+  fenetre.hidden = true;
+}
 
-        if (option.value === "") {
-          continue;
-        }
-        option.disabled = false;
+function associerRecette(jour, cleEmplacement, idRecette) {
+  let emplacement = null;
+  for (let index = 0; index < emplacements.length; index++) {
+    if (emplacements[index].cle === cleEmplacement) emplacement = emplacements[index];
+  }
+  if (!emplacement) return;
 
-        for (let a = 0; a < repasCards.length; a++) {
-          if (a == i) {
-            continue;
-          }
-          const autresSelects = repasCards[a].querySelectorAll("select");
+  const ancienneRecette = menu[jour][cleEmplacement];
+  if (!idRecette) {
+    menu[jour][cleEmplacement] = null;
+    sauvegarderDonnees();
+    afficherTout();
+    montrerToast("Recette remise en rÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â©serve.", false);
+    return;
+  }
 
-          for (let b = 0; b < autresSelects.length; b++) {
-            if (autresSelects[b].value === option.value) {
-              option.disabled = true;
-            }
-          }
-        }
-        if (select.value === option.value) {
-          option.disabled = false;
-        }
+  const recette = trouverRecette(idRecette);
+  if (!recette || recette.categorie !== emplacement.categorie) {
+    afficherTout();
+    montrerToast("Choisissez une recette de la bonne catÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â©gorie.", true);
+    return;
+  }
+
+  const affectation = trouverAffectation(recette.id);
+  if (affectation && (affectation.jour !== jour || affectation.emplacement.cle !== cleEmplacement)) {
+    afficherTout();
+    montrerToast("Cette recette est dÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â©jÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â  dans le menu.", true);
+    return;
+  }
+
+  menu[jour][cleEmplacement] = recette.id;
+  if (prixDuJour(jour) > 50) {
+    menu[jour][cleEmplacement] = ancienneRecette;
+    afficherTout();
+    montrerToast("Le budget maximum est de 50 DH par jour.", true);
+    return;
+  }
+  sauvegarderDonnees();
+  afficherTout();
+  montrerToast("Recette ajoutÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â©e au menu de " + jours[jour] + ".", false);
+}
+
+function supprimerRecette(id) {
+  const recette = trouverRecette(id);
+  if (!recette) return;
+  if (!confirm("Supprimer ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â« " + recette.nom + " ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â» du garde-manger et du menu ?")) return;
+
+  recettes = recettes.filter(function (item) { return item.id !== recette.id; });
+  for (let jour = 0; jour < menu.length; jour++) {
+    for (let index = 0; index < emplacements.length; index++) {
+      const cle = emplacements[index].cle;
+      if (Number(menu[jour][cle]) === recette.id) menu[jour][cle] = null;
+    }
+  }
+  sauvegarderDonnees();
+  afficherTout();
+  montrerToast("Recette supprimÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â©e.", false);
+}
+
+function completerSemaine() {
+  let ajoutees = 0;
+  for (let jour = 0; jour < jours.length; jour++) {
+    for (let index = 0; index < emplacements.length; index++) {
+      const emplacement = emplacements[index];
+      if (menu[jour][emplacement.cle]) continue;
+      for (let recetteIndex = 0; recetteIndex < recettes.length; recetteIndex++) {
+        const recette = recettes[recetteIndex];
+        if (recette.categorie !== emplacement.categorie || trouverAffectation(recette.id)) continue;
+        if (prixDuJour(jour) + Number(recette.prix) > 50) continue;
+        menu[jour][emplacement.cle] = recette.id;
+        ajoutees++;
+        break;
       }
     }
   }
-}
-//===================Starage=====================================//
-function saverecipe(){
-  localStorage.setItem("recettes", JSON.stringify(inptArray));
+  sauvegarderDonnees();
+  afficherTout();
+  if (ajoutees) montrerToast(ajoutees + " recette(s) ajoutee(s) au menu.", false);
+  else montrerToast("Aucun creneau ne peut etre complete.", true);
 }
 
-function chargerecipe(){
-  const recetteSave = localStorage.getItem("recettes");
+// Validation pendant la saisie et enregistrement du formulaire.
+formulaire.addEventListener("input", validerFormulaire);
+formulaire.addEventListener("change", validerFormulaire);
+formulaire.addEventListener("submit", function (evenement) {
+  evenement.preventDefault();
+  if (!validerFormulaire()) return;
 
-  if (recetteSave !== null){
-    inptArray = JSON.parse(recetteSave);
-  }
-}
-//===============================================================//
-//====================get local storage==========================//
-chargerecipe();
-
-for (let i = 0; i < inptArray.length; i++){
-  if (inptArray[i].id >= nextId){
-    nextId = inptArray[i].id + 1;
+  const id = Number(document.getElementById("recipe-id").value);
+  const recette = {
+    id: id || Date.now(),
+    nom: document.getElementById("recipe-name").value.trim(),
+    categorie: document.getElementById("recipe-category").value,
+    prix: Number(document.getElementById("recipe-price").value),
+    qualite: document.getElementById("recipe-quality").value
+  };
+  let trouvee = false;
+  for (let index = 0; index < recettes.length; index++) {
+    if (recettes[index].id === id) {
+      recettes[index] = recette;
+      trouvee = true;
     }
   }
+  if (!trouvee) recettes.push(recette);
 
-  for (let i = 0; i < inptArray.length; i++){8
-  afficheCarte(inptArray[i]);
-}
-choisisRecette();
-mettreAjourMeal();
-//===================Reserve button===============================//
-document.addEventListener("click", function(e){
-  if (e.target.textContent.trim() === "En réserve"){
-    const card = e.target.closest(".repas-cartes");
+  sauvegarderDonnees();
+  afficherTout();
+  fermerFenetre();
+  montrerToast(trouvee ? "Recette modifiee." : "Recette ajoutee.", false);
+});
 
-    if (!card){
-      return;
+document.getElementById("open-modal").addEventListener("click", function () { ouvrirFenetre(null); });
+document.getElementById("complete-week").addEventListener("click", completerSemaine);
+document.getElementById("search").addEventListener("input", afficherGardeManger);
+document.getElementById("category-filter").addEventListener("change", afficherGardeManger);
+
+// Les boutons des cartes sont geres ici avec la delegation d'evenements.
+document.addEventListener("click", function (evenement) {
+  const bouton = evenement.target.closest("[data-action]");
+  if (bouton) {
+    evenement.stopPropagation();
+    if (bouton.dataset.action === "close-modal") fermerFenetre();
+    if (bouton.dataset.action === "delete") supprimerRecette(Number(bouton.dataset.id));
+    if (bouton.dataset.action === "edit") ouvrirFenetre(trouverRecette(Number(bouton.dataset.id)));
+    return;
+  }
+
+  const carte = evenement.target.closest(".recipe-card");
+  if (carte) {
+    const affectation = trouverAffectation(Number(carte.dataset.recipeId));
+    if (affectation) {
+      const select = document.getElementById("meal-" + affectation.jour + "-" + affectation.emplacement.cle);
+      select.scrollIntoView({ behavior: "smooth", block: "center" });
     }
-    card.classList.add("graysclae", "opacity-60");
-    const selects = card.querySelectorAll("select");
-    for (let i = 0;i< selects.length;i++){
-      selects[i].disabled = true;
-    }
-    e.target.textContent = "Reserve";
-    e.target.disabled=true;
   }
 });
-//============================================================//
+
+// Un clic sur le fond ferme la fenetre, un clic dedans ne la ferme pas.
+fenetre.addEventListener("click", function (evenement) {
+  if (evenement.target === fenetre) fermerFenetre();
+});
+document.addEventListener("keydown", function (evenement) {
+  if (evenement.key === "Escape" && !fenetre.hidden) fermerFenetre();
+});
+
+// Cliquer sur un repas du menu fait clignoter sa recette dans le garde-manger.
+planning.addEventListener("click", function (evenement) {
+  const select = evenement.target.closest("select[data-day][data-slot]");
+  if (!select || !select.value) return;
+  const carteRecette = gardeManger.querySelector('[data-recipe-id="' + select.value + '"]');
+  if (!carteRecette) return;
+  carteRecette.scrollIntoView({ behavior: "smooth", block: "center" });
+  carteRecette.classList.remove("highlight");
+  void carteRecette.offsetWidth;
+  carteRecette.classList.add("highlight");
+  setTimeout(function () { carteRecette.classList.remove("highlight"); }, 3000);
+});
+// Un seul listener gere tous les choix du planning.
+planning.addEventListener("change", function (evenement) {
+  const select = evenement.target.closest("select[data-day][data-slot]");
+  if (select) associerRecette(Number(select.dataset.day), select.dataset.slot, Number(select.value));
+});
+
+// Glisser une recette disponible vers l'un des menus.
+gardeManger.addEventListener("dragstart", function (evenement) {
+  const carte = evenement.target.closest(".recipe-card");
+  if (!carte || carte.classList.contains("assigned")) return;
+  recetteGlissee = Number(carte.dataset.recipeId);
+  evenement.dataTransfer.setData("text/plain", recetteGlissee);
+});
+planning.addEventListener("dragover", function (evenement) {
+  if (evenement.target.closest("select[data-slot]")) evenement.preventDefault();
+});
+planning.addEventListener("drop", function (evenement) {
+  const select = evenement.target.closest("select[data-day][data-slot]");
+  if (!select) return;
+  evenement.preventDefault();
+  associerRecette(Number(select.dataset.day), select.dataset.slot, recetteGlissee);
+  recetteGlissee = null;
+});
+
+// Boutons pour passer de la vue cartes a la vue tableau.
+document.querySelector(".view-switch").addEventListener("click", function (evenement) {
+  const bouton = evenement.target.closest("[data-view]");
+  if (!bouton) return;
+  const tableauVisible = bouton.dataset.view === "table";
+  planning.hidden = tableauVisible;
+  document.getElementById("table-wrap").hidden = !tableauVisible;
+  document.querySelectorAll(".view-button").forEach(function (item) {
+    item.classList.toggle("active", item === bouton);
+  });
+});
+
+document.getElementById("theme-toggle").addEventListener("click", function () {
+  modeSombre = !modeSombre;
+  sauvegarderDonnees();
+  afficherTout();
+});
+
+chargerDonnees();
+afficherTout();
