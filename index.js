@@ -472,42 +472,35 @@ document.addEventListener("keydown", function (evenement) {
   if (evenement.key === "Escape" && !fenetre.hidden) fermerFenetre();
 });
 
-// Cliquer sur un repas du menu fait clignoter sa recette dans le garde-manger.
+// Marque la recette associee sans faire defiler la page.
+let minuterieSurlignage = null;
+function marquerRecetteDansGardeManger(id) {
+  if (minuterieSurlignage) clearTimeout(minuterieSurlignage);
+  gardeManger.querySelectorAll(".recipe-card.highlight").forEach(function (carte) {
+    carte.classList.remove("highlight");
+  });
+  if (!id) return;
+  const carteRecette = gardeManger.querySelector('[data-recipe-id="' + id + '"]');
+  if (!carteRecette) return;
+  carteRecette.classList.add("highlight");
+  minuterieSurlignage = setTimeout(function () {
+    carteRecette.classList.remove("highlight");
+    minuterieSurlignage = null;
+  }, 3000);
+}
 planning.addEventListener("click", function (evenement) {
   const select = evenement.target.closest("select[data-day][data-slot]");
-  if (!select || !select.value) return;
-  const carteRecette = gardeManger.querySelector('[data-recipe-id="' + select.value + '"]');
-  if (!carteRecette) return;
-  carteRecette.scrollIntoView({ behavior: "smooth", block: "center" });
-  carteRecette.classList.remove("highlight");
-  void carteRecette.offsetWidth;
-  carteRecette.classList.add("highlight");
-  setTimeout(function () { carteRecette.classList.remove("highlight"); }, 3000);
+  if (select) marquerRecetteDansGardeManger(Number(select.value));
 });
 // Un seul listener gere tous les choix du planning.
 planning.addEventListener("change", function (evenement) {
   const select = evenement.target.closest("select[data-day][data-slot]");
-  if (select) associerRecette(Number(select.dataset.day), select.dataset.slot, Number(select.value));
-});
-
-// Glisser une recette disponible vers l'un des menus.
-gardeManger.addEventListener("dragstart", function (evenement) {
-  const carte = evenement.target.closest(".recipe-card");
-  if (!carte || carte.classList.contains("assigned")) return;
-  recetteGlissee = Number(carte.dataset.recipeId);
-  evenement.dataTransfer.setData("text/plain", recetteGlissee);
-});
-planning.addEventListener("dragover", function (evenement) {
-  if (evenement.target.closest("select[data-slot]")) evenement.preventDefault();
-});
-planning.addEventListener("drop", function (evenement) {
-  const select = evenement.target.closest("select[data-day][data-slot]");
   if (!select) return;
-  evenement.preventDefault();
-  associerRecette(Number(select.dataset.day), select.dataset.slot, recetteGlissee);
-  recetteGlissee = null;
+  const jour = Number(select.dataset.day);
+  const emplacement = select.dataset.slot;
+  associerRecette(jour, emplacement, Number(select.value));
+  marquerRecetteDansGardeManger(menu[jour][emplacement]);
 });
-
 // Boutons pour passer de la vue cartes a la vue tableau.
 document.querySelector(".view-switch").addEventListener("click", function (evenement) {
   const bouton = evenement.target.closest("[data-view]");
