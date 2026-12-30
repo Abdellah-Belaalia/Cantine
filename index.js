@@ -367,6 +367,10 @@ function associerRecette(jour, cleEmplacement, idRecette) {
 function supprimerRecette(id) {
   const recette = trouverRecette(id);
   if (!recette) return;
+  if (trouverAffectation(recette.id)) {
+    montrerToast("Cette recette est deja reservee dans le planning. Retirez-la du jour avant de la supprimer.", true);
+    return;
+  }
   if (!confirm("Supprimer « " + recette.nom + " » du garde-manger et du menu ?")) return;
 
   recettes = recettes.filter(function (item) { return item.id !== recette.id; });
